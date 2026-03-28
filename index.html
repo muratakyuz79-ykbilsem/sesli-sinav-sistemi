@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Görme Engelliler için Sesli Sınav Sistemi</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Görme engelliler için, tamamen sesle çalışan sınav prototipi. Türkçe konuşma algılama, evet/hayır onaylı." />
+
+  <style>
+  :root{
+    --bg1:#f7fbff;
+    --bg2:#e6f4ff;
+    --panel:#ffffff;
+    --panel2:#f1f5f9;
+    --accent:#16a34a;
+    --accent2:#0ea5e9;
+    --danger:#dc2626;
+    --text:#0f172a;
+    --muted:#475569;
+    --focus:#f59e0b;
+    --border:#cbd5e1;
+    --radius:1.2rem;
+  }
+
+  *{ box-sizing:border-box; }
+
+  body{
+    margin:0;
+    font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:stretch;
+    padding:1rem;
+    color:#0f172a;
+
+    background:
+      radial-gradient(circle at 88% 12%, rgba(255,213,128,.85) 0 70px, rgba(255,213,128,0) 150px),
+      radial-gradient(circle at 20% 32%, rgba(255,255,255,.92) 0 46px, rgba(255,255,255,0) 62px),
+      radial-gradient(circle at 26% 29%, rgba(255,255,255,.92) 0 58px, rgba(255,255,255,0) 78px),
+      radial-gradient(circle at 34% 34%, rgba(255,255,255,.92) 0 42px, rgba(255,255,255,0) 60px),
+      radial-gradient(circle at 68% 40%, rgba(255,255,255,.78) 0 52px, rgba(255,255,255,0) 72px),
+      radial-gradient(circle at 76% 37%, rgba(255,255,255,.78) 0 62px, rgba(255,255,255,0) 86px),
+      radial-gradient(circle at 84% 42%, rgba(255,255,255,.78) 0 46px, rgba(255,255,255,0) 66px),
+      linear-gradient(180deg, var(--bg1), var(--bg2));
+  }
+
+  .app-container{
+    position:relative;
+    width:min(980px, 100%);
+    background:transparent;
+  }
+
+  .app-container::before{
+    content:"";
+    position:absolute;
+    inset:-40px;
+    background:
+      radial-gradient(circle at 20px 20px, rgba(14,165,233,.10) 0 2px, transparent 3px) 0 0/28px 28px;
+    pointer-events:none;
+    opacity:.55;
+  }
+
+  .app-header, main{ position:relative; z-index:1; }
+
+  .app-header{
+    text-align:left;
+    margin-bottom:1rem;
+  }
+
+  .app-header h1{
+    margin:0 0 .35rem;
+    font-size:2rem;
+    letter-spacing:.01em;
+  }
+
+  .subtitle{
+    margin:0;
+    color:var(--muted);
+    font-size:.98rem;
+    line-height:1.35;
+  }
+
+  .status-panel{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:.55rem;
+    margin:1rem 0 1rem;
+    padding:.85rem 1rem;
+    border-radius:var(--radius);
+    background:linear-gradient(180deg, #ffffff, #f8fafc);
+    border:1px solid var(--border);
+    font-size:.95rem;
+  }
+
+  .status-panel > div{
+    padding:.5rem .7rem;
+    border-radius:1rem;
+    background:var(--panel2);
+    border:1px solid rgba(203,213,225,.7);
+  }
+
+  #systemStatus{ border-left:5px solid var(--accent); }
+  #voiceStatus{ border-left:5px solid var(--accent2); }
+  #questionStatus{ border-left:5px solid #a855f7; }
+
+  .controls-grid{
+    margin:1rem 0 1.25rem;
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));
+    gap:.75rem;
+  }
+
+  .big-button{
+    font-size:1rem;
+    font-weight:700;
+    padding:.95rem 1rem;
+    border-radius:var(--radius);
+    border:1px solid rgba(203,213,225,.9);
+    cursor:pointer;
+    background:linear-gradient(180deg, #ffffff, #f8fafc);
+    color:var(--text);
+    box-shadow:0 10px 22px rgba(15,23,42,.10);
+    transition:transform .06s ease-out, box-shadow .06s ease-out, filter .06s ease-out, background .1s;
+    text-align:center;
+  }
+
+  .big-button:not(:disabled):hover{
+    transform:translateY(-1px);
+    box-shadow:0 14px 28px rgba(15,23,42,.14);
+    filter:brightness(1.01);
+  }
+
+  .big-button:focus-visible{
+    outline:3px solid var(--focus);
+    outline-offset:3px;
+  }
+
+  .big-button:disabled{
+    opacity:.45;
+    cursor:not-allowed;
+    box-shadow:none;
+    background:#f1f5f9;
+    color:#64748b;
+  }
+
+  #btnStart:not(:disabled){
+    border-color:rgba(34,197,94,.55);
+    box-shadow:0 10px 22px rgba(34,197,94,.20);
+  }
+
+  #btnArduinoConnect:not(:disabled){
+    border-color:rgba(14,165,233,.55);
+    box-shadow:0 10px 22px rgba(14,165,233,.18);
+  }
+
+  #btnFinishExam:not(:disabled){
+    border-color:rgba(99,102,241,.45);
+    box-shadow:0 10px 22px rgba(99,102,241,.16);
+  }
+
+  .question-panel{
+    background:linear-gradient(180deg, #ffffff, #f8fafc);
+    border-radius:var(--radius);
+    border:1px solid var(--border);
+    padding:1.2rem 1.25rem;
+    margin-bottom:1.25rem;
+    box-shadow:inset 0 0 0 1px rgba(241,245,249,.7);
+  }
+
+  .question-text{
+    font-size:1.15rem;
+    line-height:1.55;
+    margin-bottom:1rem;
+    padding:.9rem 1rem;
+    border-radius:1rem;
+    background:var(--panel2);
+    border:1px solid rgba(203,213,225,.8);
+  }
+
+  .options-list{
+    list-style:none;
+    margin:0;
+    padding:0;
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));
+    gap:.75rem;
+  }
+
+  .option-item{
+    background:var(--panel2);
+    border-radius:1rem;
+    border:1px solid rgba(203,213,225,.9);
+    padding:.8rem .95rem;
+    cursor:pointer;
+    font-size:1rem;
+    display:flex;
+    align-items:center;
+    gap:.55rem;
+    transition:transform .06s ease-out, box-shadow .06s ease-out, border-color .1s, background .1s;
+  }
+
+  .option-item span.option-letter{
+    font-weight:900;
+    font-size:1.05rem;
+    color:#0f766e;
+    min-width:1.6rem;
+  }
+
+  .option-item:hover{
+    transform:translateY(-1px);
+    box-shadow:0 12px 26px rgba(15,23,42,.12);
+    border-color:rgba(14,165,233,.55);
+  }
+
+  .option-item.selected{
+    border-color:rgba(34,197,94,.9);
+    background:linear-gradient(135deg, rgba(34,197,94,.20), rgba(34,197,94,.10));
+    box-shadow:0 12px 26px rgba(34,197,94,.18);
+  }
+
+  .info-panel{
+    font-size:.95rem;
+    color:var(--muted);
+    line-height:1.55;
+    background:linear-gradient(180deg, #ffffff, #f8fafc);
+    border-radius:var(--radius);
+    padding:1rem 1.2rem;
+    border:1px dashed rgba(148,163,184,.9);
+  }
+
+  .info-panel h2{
+    margin:.1rem 0 .6rem;
+    font-size:1.1rem;
+    color:var(--text);
+  }
+
+  .info-panel p{ margin:.45rem 0; }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <h1>Sesli Sınav Sistemi</h1>
+      <p class="subtitle">
+        Görme engelli kullanıcılar için hazırlanmış, sesle ve klavye ile kullanılabilen sınav uygulaması.
+      </p>
+    </header>
+
+    <main>
+      <section class="status-panel" aria-live="polite">
+        <div id="systemStatus">Başlatmak için “Sistemi Başlat” tuşuna dokun.</div>
+        <div id="voiceStatus">Ses: Türkçe</div>
+        <div id="questionStatus">Soru: Henüz başlamadı</div>
+      </section>
+
+      <section class="controls-grid" aria-label="Sınav Kontrol Tuşları">
+        <button id="btnArduinoConnect" class="big-button">Arduino’ya Bağlan</button>
+        <button id="btnStart" class="big-button">Sistemi Başlat</button>
+        <button id="btnPrev" class="big-button" disabled>Önceki Soru</button>
+        <button id="btnNext" class="big-button" disabled>Sonraki Soru</button>
+        <button id="btnReadQuestion" class="big-button" disabled>Soruyu Oku</button>
+        <button id="btnReadOptions" class="big-button" disabled>Şıkları Oku</button>
+        <button id="btnReadAnswer" class="big-button" disabled>Seçili Cevabı Oku</button>
+        <button id="btnFinishExam" class="big-button" disabled>Sınavı Bitir</button>
+      </section>
+
+      <section class="question-panel" aria-label="Soru Alanı">
+        <div id="questionText" class="question-text" tabindex="0">
+          Henüz soru yok. Lütfen "Sistemi Başlat" tuşuna dokun.
+        </div>
+        <ul id="optionsList" class="options-list" aria-label="Cevap şıkları"></ul>
+      </section>
+
+      <section class="info-panel">
+        <h2>Sesli Komutlar</h2>
+        <p>
+          Cevap verirken şöyle söyleyebilirsin: <strong>“B göz”</strong>, <strong>“göz”</strong>,
+          <strong>“ikinci seçenek”</strong>, <strong>“Ankara”</strong>…
+          Sistem de ardından <em>“Algıladığım cevap… Bu cevabı kabul ediyor musun?”</em> diye sorar.
+          Sen de <strong>“evet”</strong>, <strong>“hayır”</strong>, <strong>“kabul ediyorum”</strong>,
+          <strong>“kabul etmiyorum”</strong> diyerek yanıtlayabilirsin.
+        </p>
+
+        <p><strong>Genel sesli komutlar</strong> (her zaman deneyebilirsin):</p>
+        <p style="margin-top:.25rem; line-height:1.8;">
+          “soruyu oku”, “soruyu tekrar oku”<br>
+          “şıkları oku”, “seçenekleri oku”<br>
+          “cevabımı oku”<br>
+          “sonraki soru”, “bir sonraki soru”<br>
+          “önceki soru”, “bir önceki soru”<br>
+          “sınavı bitir”, “sınav bitir”
+        </p>
+
+        <p>
+          <strong>Klavye ile:</strong> A/B/C/D (veya 1/2/3/4) ile şık seçebilirsin.
+          S: başlat • N/→: sonraki • P/←: önceki • Q: soruyu oku • O: şıkları oku • V: cevabımı oku • F: bitir
+        </p>
+
+        <p>
+          Arduino bağlarsan, fiziksel butonlarla da aynı işlemleri yapabilirsin.
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // =======================
+    // 1) SORU LİSTESİ
+    // =======================
+    const examQuestions = [
+      { id: 1, text: "1. Soru: Aşağıdakilerden hangisi bir duyu organıdır?", options: ["Kalp", "Göz", "Mide", "Akciğer"], correctIndex: 1 },
+      { id: 2, text: "2. Soru: Işığın uzay boşluğundaki hızı yaklaşık kaç kilometre/saniyedir?", options: ["300 bin", "30 bin", "3 bin", "3 yüz"], correctIndex: 0 },
+      { id: 3, text: "3. Soru: Türkiye'nin başkenti neresidir?", options: ["İstanbul", "Ankara", "İzmir", "Bursa"], correctIndex: 1 }
+    ];
+
+    let currentQuestionIndex = 0;
+    let selectedOptionIndex = null;
+    let userAnswers = new Array(examQuestions.length).fill(null);
+
+    // =======================
+    // 2) TTS - Metni Sesli Okuma
+    // =======================
+    let speechSupported = "speechSynthesis" in window;
+    let selectedVoice = null;
+    const audioPlayer = new Audio();
+
+    const systemStatusEl = document.getElementById("systemStatus");
+    const voiceStatusEl = document.getElementById("voiceStatus");
+    const questionStatusEl = document.getElementById("questionStatus");
+
+    const btnArduinoConnect = document.getElementById("btnArduinoConnect");
+    const btnStart = document.getElementById("btnStart");
+    const btnPrev = document.getElementById("btnPrev");
+    const btnNext = document.getElementById("btnNext");
+    const btnReadQuestion = document.getElementById("btnReadQuestion");
+    const btnReadOptions = document.getElementById("btnReadOptions");
+    const btnReadAnswer = document.getElementById("btnReadAnswer");
+    const btnFinishExam = document.getElementById("btnFinishExam");
+
+    const questionTextEl = document.getElementById("questionText");
+    const optionsListEl = document.getElementById("optionsList");
+
+    function initVoices() {
+      if (!speechSupported) {
+        voiceStatusEl.textContent = "Ses: Desteklenmiyor";
+        return;
+      }
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) {
+        voiceStatusEl.textContent = "Ses: Türkçe";
+        return;
+      }
+      selectedVoice =
+        voices.find(v => v.lang && v.lang.toLowerCase().startsWith("tr")) ||
+        voices.find(v => v.lang && v.lang.toLowerCase().includes("tr")) ||
+        voices[0];
+
+      voiceStatusEl.textContent = "Ses: Türkçe";
+    }
+
+    if (speechSupported) {
+      window.speechSynthesis.onvoiceschanged = initVoices;
+      initVoices();
+    }
+
+    function speakText(text, opts = {}) {
+      if (!speechSupported || !text) return;
+      window.speechSynthesis.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "tr-TR";
+      utterance.rate = opts.rate || 1.0;
+      utterance.pitch = opts.pitch || 1.0;
+      if (selectedVoice) utterance.voice = selectedVoice;
+
+      utterance.onstart = () => {
+        isSystemSpeaking = true;
+        stopGlobalListening();
+      };
+      utterance.onend = () => {
+        isSystemSpeaking = false;
+        if (autoListeningEnabled && !examFinished) {
+          startGlobalListening();
+        }
+      };
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function stopSpeaking() {
+      if (speechSupported) window.speechSynthesis.cancel();
+    }
+
+    // =======================
+    // 2.5) ARDUINO (Web Serial)
+    // =======================
+    let serialPort = null;
+    let serialReader = null;
+    let serialWriter = null;
+    let serialBuffer = "";
+    let serialReading = false;
+
+    function serialSupported() { return "serial" in navigator; }
+
+    function safe16(s) {
+      s = (s ?? "").toString();
+      return s.length > 16 ? s.slice(0, 16) : s;
+    }
+
+    async function sendLCD(line1, line2) {
+      if (!serialWriter) return;
+      const msg = `LCD|${safe16(line1)}|${safe16(line2)}\n`;
+      await serialWriter.write(new TextEncoder().encode(msg));
+    }
+
+    async function lcdShowQuestion() {
+      const q = examQuestions[currentQuestionIndex];
+      if (!q) return;
+      const line1 = `Soru ${currentQuestionIndex + 1}/${examQuestions.length}`;
+      const line2 = q.text.replace(/^\d+\.\s*Soru:\s*/i, "").trim();
+      await sendLCD(line1, line2);
+    }
+
+    async function lcdShowSelection(index) {
+      const q = examQuestions[currentQuestionIndex];
+      const letters = ["A", "B", "C", "D", "E", "F"];
+      const L = letters[index] || "?";
+      const opt = q?.options?.[index] ?? "";
+      await sendLCD(`Secim: ${L}`, opt);
+    }
+
+    async function lcdShowFinished(correct, wrong, empty, score) {
+      await sendLCD(`Puan: ${score}`, `D:${correct} Y:${wrong} B:${empty}`);
+    }
+
+    async function connectArduino() {
+      if (!serialSupported()) {
+        speakText("Bu tarayıcı Arduino bağlantısını desteklemiyor. Chrome veya Edge kullan.");
+        alert("Web Serial yok. Chrome/Edge kullanmalısın.");
+        return;
+      }
+      try {
+        serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ baudRate: 115200 });
+
+        serialWriter = serialPort.writable.getWriter();
+
+        const decoder = new TextDecoderStream();
+        serialPort.readable.pipeTo(decoder.writable);
+        serialReader = decoder.readable.getReader();
+
+        systemStatusEl.textContent = "Arduino bağlandı. Butonlar ve joystick aktif.";
+        speakText("Arduino bağlandı. Artık butonlarla da kontrol edebilirsin.");
+        await sendLCD("Arduino baglandi", "Hazir");
+
+        if (!serialReading) {
+          serialReading = true;
+          readSerialLoop();
+        }
+      } catch (e) {
+        console.error(e);
+        systemStatusEl.textContent = "Arduino bağlantısı iptal edildi / başarısız.";
+        speakText("Arduino bağlantısı başarısız oldu.");
+      }
+    }
+
+    async function readSerialLoop() {
+      while (true) {
+        const { value, done } = await serialReader.read();
+        if (done) break;
+        if (!value) continue;
+
+        serialBuffer += value;
+        let idx;
+        while ((idx = serialBuffer.indexOf("\n")) >= 0) {
+          const line = serialBuffer.slice(0, idx).trim();
+          serialBuffer = serialBuffer.slice(idx + 1);
+          if (line) handleArduinoLine(line);
+        }
+      }
+    }
+
+    function handleArduinoLine(line) {
+      if (!line.startsWith("CMD|")) return;
+      const cmd = line.slice(4).trim().toUpperCase();
+
+      if (cmd === "START") btnStart.click();
+      else if (cmd === "FINISH") btnFinishExam.click();
+
+      else if (cmd === "A") selectOption(0);
+      else if (cmd === "B") selectOption(1);
+      else if (cmd === "C") selectOption(2);
+      else if (cmd === "D") selectOption(3);
+
+      else if (cmd === "PREV") btnNext.click();
+      else if (cmd === "NEXT") btnPrev.click();
+
+      else if (cmd === "READQ") btnReadQuestion.click();
+      else if (cmd === "READOPTIONS") btnReadOptions.click();
+      else if (cmd === "READANSWER") btnReadAnswer.click();
+    }
+
+    // =======================
+    // 3) SORU GÖSTERME
+    // =======================
+    function renderQuestion() {
+      const q = examQuestions[currentQuestionIndex];
+      if (!q) return;
+
+      questionTextEl.textContent = q.text;
+      questionTextEl.setAttribute("aria-label", q.text);
+
+      questionStatusEl.textContent =
+        `Şu anda ${currentQuestionIndex + 1}. sorudasın. Toplam ${examQuestions.length} soru var.`;
+
+      optionsListEl.innerHTML = "";
+      selectedOptionIndex = null;
+
+      const letters = ["A", "B", "C", "D", "E", "F"];
+
+      q.options.forEach((opt, index) => {
+        const li = document.createElement("li");
+        li.className = "option-item";
+        li.tabIndex = 0;
+        li.setAttribute("role", "button");
+        li.setAttribute("aria-label", `${letters[index]} şıkkı: ${opt}`);
+
+        const spanLetter = document.createElement("span");
+        spanLetter.className = "option-letter";
+        spanLetter.textContent = letters[index] || "?";
+
+        const spanText = document.createElement("span");
+        spanText.className = "option-text";
+        spanText.textContent = opt;
+
+        li.appendChild(spanLetter);
+        li.appendChild(spanText);
+
+        li.addEventListener("click", () => selectOption(index));
+        li.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectOption(index);
+          }
+        });
+
+        optionsListEl.appendChild(li);
+      });
+
+      const savedIndex = userAnswers[currentQuestionIndex];
+      if (savedIndex !== null && savedIndex >= 0) {
+        selectedOptionIndex = savedIndex;
+        const allItems = optionsListEl.querySelectorAll(".option-item");
+        if (allItems[savedIndex]) allItems[savedIndex].classList.add("selected");
+      }
+
+      btnPrev.disabled = currentQuestionIndex === 0;
+      btnNext.disabled = currentQuestionIndex === examQuestions.length - 1;
+
+      btnReadQuestion.disabled = false;
+      btnReadOptions.disabled = false;
+      btnReadAnswer.disabled = false;
+      btnFinishExam.disabled = false;
+
+      speakText(`${currentQuestionIndex + 1}. soruya geçtin. Hazırsan cevabını söyle.`);
+      lcdShowQuestion();
+    }
+
+    function selectOption(index) {
+      const q = examQuestions[currentQuestionIndex];
+      if (!q || !q.options || index < 0 || index >= q.options.length) return;
+
+      selectedOptionIndex = index;
+      userAnswers[currentQuestionIndex] = index;
+
+      const allItems = optionsListEl.querySelectorAll(".option-item");
+      allItems.forEach((item, i) => {
+        if (i === index) item.classList.add("selected");
+        else item.classList.remove("selected");
+      });
+
+      const letters = ["A", "B", "C", "D", "E", "F"];
+      const selectedText = q.options[index];
+
+      systemStatusEl.textContent = `Seçilen cevap: ${letters[index]} şıkkı (${selectedText})`;
+      lcdShowSelection(index);
+    }
+
+    function readCurrentQuestion(useAudio = true) {
+      const q = examQuestions[currentQuestionIndex];
+      if (!q) return;
+
+      stopSpeaking();
+      audioPlayer.pause();
+      audioPlayer.currentTime = 0;
+
+      if (useAudio && q.audioUrl) {
+        audioPlayer.src = q.audioUrl;
+        audioPlayer.play().catch(err => {
+          console.error("Ses dosyası çalınamadı:", err);
+          speakText(q.text);
+        });
+      } else {
+        speakText(q.text);
+      }
+      lcdShowQuestion();
+    }
+
+    function readCurrentOptions() {
+      const q = examQuestions[currentQuestionIndex];
+      if (!q) return;
+
+      const letters = ["A", "B", "C", "D", "E", "F"];
+      let fullText = "Şıklar şöyle: ";
+      q.options.forEach((opt, index) => {
+        fullText += `${letters[index]} şıkkı, ${opt}. `;
+      });
+
+      speakText(fullText, { rate: 0.95 });
+    }
+
+    function readSelectedAnswer() {
+      const q = examQuestions[currentQuestionIndex];
+      if (!q) return;
+
+      const letters = ["A", "B", "C", "D", "E", "F"];
+
+      if (selectedOptionIndex == null) {
+        speakText("Bu soru için henüz bir cevap seçmedin.");
+        return;
+      }
+
+      const optText = q.options[selectedOptionIndex];
+      speakText(`Bu soru için işaretlediğin cevap: ${letters[selectedOptionIndex]} şıkkı, ${optText}.`);
+    }
+
+    // =======================
+    // 5) SES TANIMA
+    // =======================
+    let recognition = null;
+    let recognizing = false;
+    let isSystemSpeaking = false;
+    let speechRecognitionSupported =
+      "SpeechRecognition" in window || "webkitSpeechRecognition" in window;
+
+    let recognitionMode = "answer";
+    let pendingAnswerIndex = null;
+    let autoListeningEnabled = false;
+    let examFinished = false;
+
+    if (!speechRecognitionSupported) {
+      voiceStatusEl.textContent = "Ses: Desteklenmiyor";
+    } else {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SR();
+      recognition.lang = "tr-TR";
+      recognition.continuous = true;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        recognizing = true;
+        systemStatusEl.textContent = (recognitionMode === "answer")
+          ? "Dinliyorum… Cevabını söyleyebilirsin."
+          : "Dinliyorum… Lütfen sadece evet ya da hayır de.";
+      };
+
+      recognition.onend = () => {
+        recognizing = false;
+        if (autoListeningEnabled && !examFinished && !isSystemSpeaking) {
+          startGlobalListening();
+        }
+      };
+
+      recognition.onerror = (event) => {
+        if (event.error === 'not-allowed') {
+          autoListeningEnabled = false;
+        }
+        recognizing = false;
+      };
+
+      recognition.onresult = (event) => {
+        const lastIndex = event.resultIndex;
+        const result = event.results[lastIndex];
+        if (!result) return;
+
+        const transcript = result[0].transcript;
+        if (!autoListeningEnabled || examFinished || isSystemSpeaking) return;
+
+        if (recognitionMode === "answer") handleAnswerTranscript(transcript);
+        else handleConfirmTranscript(transcript);
+      };
+    }
+
+    function startGlobalListening() {
+      if (!speechRecognitionSupported || !recognition || isSystemSpeaking) return;
+      if (recognizing) return;
+      try { recognition.start(); } catch (err) {}
+    }
+
+    function stopGlobalListening() {
+      if (recognition && recognizing) {
+        recognition.stop();
+      }
+    }
+
+    function normalizeTranscript(text) {
+      if (!text) return "";
+      return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replaceAll("ı", "i").trim();
+    }
+
+    function handleGlobalCommands(rawTranscript) {
+      const norm = normalizeTranscript(rawTranscript);
+      if (!norm) return false;
+
+      if (norm.includes("sinavi bitir") || norm.includes("sinav bitir") || (norm.includes("bitir") && norm.includes("sinav"))) {
+        finishExam(); return true;
+      }
+
+      if (norm.includes("sonraki soru") || norm.includes("bir sonraki soru") || (norm.includes("sonraki") && norm.includes("soru")) || norm.includes("ilerle") || norm.includes("ileri git")) {
+        if (currentQuestionIndex < examQuestions.length - 1) { currentQuestionIndex++; renderQuestion(); }
+        else speakText("Zaten son sorudasın.");
+        return true;
+      }
+
+      if (norm.includes("onceki soru") || norm.includes("bir onceki soru") || (norm.includes("onceki") && norm.includes("soru")) || norm.includes("geri git") || norm.includes("geriye git")) {
+        if (currentQuestionIndex > 0) { currentQuestionIndex--; renderQuestion(); }
+        else speakText("Zaten ilk sorudasın.");
+        return true;
+      }
+
+      if (norm.includes("soruyu oku") || norm.includes("soruyu tekrar oku") || norm.includes("soruyu tekrar et")) {
+        readCurrentQuestion(true); return true;
+      }
+
+      if (norm.includes("siklari oku") || norm.includes("secenekleri oku") || norm.includes("secmekleri oku")) {
+        readCurrentOptions(); return true;
+      }
+
+      if (norm.includes("cevabimi oku") || norm.includes("cevabimi tekrar oku") || norm.includes("isaretledigim cevabi oku")) {
+        readSelectedAnswer(); return true;
+      }
+
+      return false;
+    }
+
+    function inferOptionIndex(transcript, question) {
+      const norm = normalizeTranscript(transcript);
+      const words = norm.split(/\s+/).filter(Boolean);
+
+      const hasWord = (w) => words.includes(w);
+      const hasPhrase = (p) => norm.includes(p);
+
+      const mappings = [
+        { index: 0, words: ["a"], phrases: ["a sikki","a secenegi","birinci sik","birinci secenek","ilk sik","ilk secenek","ilk sik","adana"] },
+        { index: 1, words: ["b","be"], phrases: ["b sikki","b secenegi","ikinci sik","ikinci secenek","bursa"] },
+        { index: 2, words: ["c","ce"], phrases: ["c sikki","c secenegi","ucuncu sik","ucuncu secenek","ceyhan"] },
+        { index: 3, words: ["d","de"], phrases: ["d sikki","d secenegi","dorduncu sik","dorduncu secenek","denizli"] }
+      ];
+
+      for (const m of mappings) {
+        for (const w of m.words) if (hasWord(w)) return m.index;
+        for (const ph of m.phrases) if (hasPhrase(ph)) return m.index;
+      }
+
+      if (question && Array.isArray(question.options)) {
+        for (let i = 0; i < question.options.length; i++) {
+          const optNorm = normalizeTranscript(question.options[i]);
+          if (!optNorm) continue;
+          if (norm.includes(optNorm) || optNorm.includes(norm)) return i;
+        }
+      }
+
+      return null;
+    }
+
+    function inferYesNo(transcript) {
+      const norm = normalizeTranscript(transcript);
+
+      const yesWords = ["evet","aynen","dogru","tamam","onayliyorum","kabul ediyorum","olur","sikinti yok"];
+      const noWords  = ["hayir","yok","iptal","istemiyorum","degil","yanlis","kabul etmiyorum","onaylamiyorum","istemem","degissin","degistir","baska olsun","farkli olsun","yanlis oldu"];
+
+      for (const w of yesWords) if (norm.includes(w)) return "yes";
+      for (const w of noWords)  if (norm.includes(w)) return "no";
+      return null;
+    }
+
+    function handleAnswerTranscript(rawTranscript) {
+      const transcript = rawTranscript.trim();
+      if (!transcript) return;
+
+      if (handleGlobalCommands(transcript)) return;
+
+      const q = examQuestions[currentQuestionIndex];
+      if (!q) return;
+
+      const index = inferOptionIndex(transcript, q);
+      if (index === null || index >= q.options.length) return;
+
+      pendingAnswerIndex = index;
+      const letters = ["A","B","C","D"];
+      const optText = q.options[index];
+
+      systemStatusEl.textContent = `Algılanan cevap: ${letters[index]} şıkkı (${optText}). Onay bekleniyor.`;
+      recognitionMode = "confirm";
+      speakText(`Algıladığım cevap: ${letters[index]} şıkkı, ${optText}. Bu cevabı kabul ediyor musun? Lütfen evet veya hayır de.`);
+    }
+
+    function handleConfirmTranscript(rawTranscript) {
+      const transcript = rawTranscript.trim();
+      if (!transcript) return;
+
+      if (handleGlobalCommands(transcript)) return;
+
+      const q = examQuestions[currentQuestionIndex];
+      if (!q) return;
+
+      const decision = inferYesNo(transcript);
+
+      if (!decision) {
+        const maybeAnswer = inferOptionIndex(transcript, q);
+        if (maybeAnswer !== null && maybeAnswer < q.options.length) {
+          recognitionMode = "answer";
+          handleAnswerTranscript(transcript);
+          return;
+        }
+        speakText("Onayı tam anlayamadım. Lütfen net bir şekilde sadece 'evet' veya 'hayır' de.");
+        return;
+      }
+
+      if (decision === "no") {
+        pendingAnswerIndex = null;
+        recognitionMode = "answer";
+        systemStatusEl.textContent = "Cevap onaylanmadı. Tekrar cevap verebilirsin.";
+        speakText("Bu cevabı kaydetmedim. Dilediğin zaman cevabını tekrar söyleyebilirsin.");
+        return;
+      }
+
+      if (pendingAnswerIndex == null) {
+        recognitionMode = "answer";
+        speakText("Kaydedilecek bir cevap bulamadım. Lütfen cevabını yeniden söyle.");
+        return;
+      }
+
+      selectOption(pendingAnswerIndex);
+
+      const isCorrect = (typeof q.correctIndex === "number" && pendingAnswerIndex === q.correctIndex);
+      speakText(isCorrect ? "Cevabını kaydettim. Bu cevap doğru." : "Cevabını kaydettim. Bu cevap ne yazık ki yanlış.");
+
+      systemStatusEl.textContent = "Cevabın kaydedildi.";
+      pendingAnswerIndex = null;
+      recognitionMode = "answer";
+    }
+
+    // =======================
+    // 6) SINAVI BİTİRME
+    // =======================
+    async function finishExam() {
+      if (examFinished) return;
+      examFinished = true;
+      autoListeningEnabled = false;
+      stopGlobalListening();
+      stopSpeaking();
+
+      const totalQuestions = examQuestions.length;
+      const letters = ["A","B","C","D","E","F"];
+
+      let correct = 0, wrong = 0, empty = 0;
+      let summary = "Sınavı bitirdin. Şimdi cevaplarını kısaca özetliyorum. ";
+
+      for (let i = 0; i < totalQuestions; i++) {
+        const q = examQuestions[i];
+        const ans = userAnswers[i];
+
+        if (ans === null || ans === undefined) {
+          empty++;
+          summary += `${i + 1}. soru: Bu soruyu boş bırakmışsın. `;
+        } else {
+          const letter = letters[ans] || "";
+          const optText = q.options[ans] || "";
+          const isCorrect = (typeof q.correctIndex === "number" && ans === q.correctIndex);
+
+          if (isCorrect) { correct++; summary += `${i + 1}. soru: Cevabın ${letter} şıkkı, ${optText}. Doğru. `; }
+          else {
+            wrong++;
+            const cLetter = letters[q.correctIndex] || "";
+            const cText = q.options[q.correctIndex] || "";
+            summary += `${i + 1}. soru: Cevabın ${letter} şıkkı, ${optText}. Yanlış. Doğru cevap ${cLetter} şıkkı, ${cText}. `;
+          }
+        }
+      }
+
+      const score = totalQuestions > 0 ? Math.round((correct / totalQuestions) * 100) : 0;
+      summary += `Toplam ${totalQuestions} soru vardı. ${correct} doğru, ${wrong} yanlış, ${empty} boş. Puanın ${score}`;
+
+      systemStatusEl.textContent = `Sınav bitti. Doğru: ${correct}, Yanlış: ${wrong}, Boş: ${empty}, Puan: ${score}`;
+      questionStatusEl.textContent = "Sınav tamamlandı.";
+      voiceStatusEl.textContent = "Ses: Türkçe";
+      speakText(summary, { rate: 0.95 });
+
+      await lcdShowFinished(correct, wrong, empty, score);
+
+      btnPrev.disabled = true;
+      btnNext.disabled = true;
+      btnReadQuestion.disabled = true;
+      btnReadOptions.disabled = true;
+      btnReadAnswer.disabled = true;
+      btnFinishExam.disabled = true;
+    }
+
+    // =======================
+    // 7) BUTON OLAYLARI
+    // =======================
+    btnArduinoConnect.addEventListener("click", connectArduino);
+
+    btnStart.addEventListener("click", () => {
+      systemStatusEl.textContent = "Başladık. İlk soru hazır. İstersen sesle ya da klavyeyle devam edebilirsin.";
+      userAnswers = new Array(examQuestions.length).fill(null);
+      currentQuestionIndex = 0;
+      examFinished = false;
+      autoListeningEnabled = true;
+      recognitionMode = "answer";
+      pendingAnswerIndex = null;
+      renderQuestion();
+      startGlobalListening();
+    });
+
+    btnPrev.addEventListener("click", () => {
+      if (examFinished) return;
+      if (currentQuestionIndex > 0) {
+        currentQuestionIndex--;
+        renderQuestion();
+      } else {
+        speakText("Zaten ilk sorudasın.");
+      }
+    });
+
+    btnNext.addEventListener("click", () => {
+      if (examFinished) return;
+      if (currentQuestionIndex < examQuestions.length - 1) {
+        currentQuestionIndex++;
+        renderQuestion();
+      }
+    });
+
+    btnReadQuestion.addEventListener("click", () => readCurrentQuestion(true));
+    btnReadOptions.addEventListener("click", readCurrentOptions);
+    btnReadAnswer.addEventListener("click", readSelectedAnswer);
+    btnFinishExam.addEventListener("click", finishExam);
+
+    document.addEventListener("keydown", (e) => {
+      const key = e.key.toUpperCase();
+      if (key === "S") btnStart.click();
+      if (examFinished) return;
+
+      if (key === "A" || key === "1") selectOption(0);
+      if (key === "B" || key === "2") selectOption(1);
+      if (key === "C" || key === "3") selectOption(2);
+      if (key === "D" || key === "4") selectOption(3);
+
+      if (key === "N" || e.key === "ArrowRight") btnNext.click();
+      if (key === "P" || e.key === "ArrowLeft") btnPrev.click();
+      if (key === "Q") btnReadQuestion.click();
+      if (key === "O") btnReadOptions.click();
+      if (key === "V") btnReadAnswer.click();
+      if (key === "F") btnFinishExam.click();
+    });
+  </script>
+</body>
+</html>
